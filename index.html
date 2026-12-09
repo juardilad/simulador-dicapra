@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulador Di Capra</title>
+<meta name="claude:search" content="Simulador estocástico de un puesto de lácteos de cabra en un mercado campesino. Se ajustan la semilla, el número de ejecuciones y los parámetros, y se ve un plano animado del mercado con personas que llegan, visitan el puesto, hacen fila y compran, junto con gráficas de inventario, temperatura de neveras y medidas de rendimiento. Es un modelo de eventos discretos con Monte Carlo, tipo tablero de simulación.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a simulation bench for a case study, precise and calm
+   IDEA the market's site plan, drawn like an architect's plan, with the stall's ledger beside it
+   PICTURE the live plan of the market: tents in a reversed E, grey visitors, amber clients at Di Capra, coolers tinted by temperature
+   COLOUR white ground, deep green ink and title strip (#1e3d2f), amber for Di Capra and sales, red only for temperatures over the limit
+   TYPE Archivo for titles and figures + Source Sans 3 for text
+   LAYOUT laptop: green strip with run controls, tabs, then plan (60%) beside the live ledger; KPIs and charts below. Phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1914);--ink:light-dark(#14221b,#e6efe9);--mut:light-dark(#5b6b63,#9fb1a7);--line:light-dark(#d7e0db,#2a3a32);--soft:light-dark(#f1f5f2,#16241d);--deep:light-dark(#1e3d2f,#13291f);--on:#ffffff;--amb:#e39b2d;--amb2:light-dark(#b06f0c,#f0b354);--red:light-dark(#c2463d,#ff7a70);--blue:light-dark(#3c78a8,#7fb3de);--grn:light-dark(#2f7d5a,#5fc192);--vio:light-dark(#7a5ea8,#b39ae0);--asph:light-dark(#e9ece9,#1b2620);--tent:light-dark(#ffffff,#24332b);--park:light-dark(#dfe3e0,#202b25)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.fig-n{font-family:Archivo,system-ui,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0}
+h1{font-size:clamp(30px,3.6vw,44px);font-weight:800}
+h2{font-size:24px;font-weight:700;margin-bottom:6px}
+h3{font-size:17px;font-weight:700}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(16px,3vw)}
+.top{background:var(--deep);color:var(--on);padding:22px 0 0}
+.top .sub{opacity:.85;margin:6px 0 14px}
+.run{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;padding-bottom:16px}
+.run label{display:grid;gap:2px;font-size:14px;opacity:.95}
+.run input,.run select{font:inherit;font-size:16px;height:44px;border-radius:8px;border:1px solid #ffffff55;background:#ffffff14;color:#fff;padding:0 10px}
+.run select option{color:#111}
+.run input[type=number]{width:110px}
+.chk{display:flex!important;grid-auto-flow:column;align-items:center;gap:8px!important;height:44px}
+.chk input{width:20px;height:20px;accent-color:var(--amb)}
+button{font:inherit;font-weight:700;min-height:44px;border-radius:8px;border:0;padding:0 18px;cursor:pointer;background:var(--amb);color:#1b1205}
+button.ghost{background:transparent;color:inherit;border:1px solid currentColor}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--amb);outline-offset:2px}
+.prog{height:4px;background:#ffffff22}.prog i{display:block;height:100%;width:0;background:var(--amb);transition:width .1s}
+nav.tabs{display:flex;gap:4px;flex-wrap:wrap}
+nav.tabs a{color:#fff;text-decoration:none;padding:10px 16px;border-radius:8px 8px 0 0;font-weight:600;opacity:.8}
+nav.tabs a[aria-current]{background:var(--bg);color:var(--ink);opacity:1}
+.note{font-size:14px;color:var(--mut);margin:14px 0 0}
+.note b{color:var(--ink)}
+.banner{background:color-mix(in srgb,var(--amb) 18%,var(--bg));border-radius:8px;padding:10px 14px;margin-top:14px;font-size:15px}
+section.view{display:none;padding:18px 0 48px}section.view.on{display:block}
+.stage{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:20px;align-items:start}
+.plan{background:var(--soft);border-radius:12px;padding:10px}
+.plan svg{display:block;width:100%;height:auto}
+.play{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px}
+.play input[type=range]{flex:1 1 200px;accent-color:var(--amb);height:44px}
+.play select{font:inherit;height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 8px}
+.cap{font-size:13px;color:var(--mut);margin:6px 2px 0}
+.ledger{border:1px solid var(--line);border-radius:12px;padding:16px}
+.clock{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.clock .fig-n{font-size:52px;font-weight:800;font-variant-numeric:tabular-nums}
+.chip{font-size:13px;font-weight:700;border-radius:99px;padding:3px 10px;background:var(--soft)}
+.chip.rain{background:var(--blue);color:#fff}
+.cnt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px;margin:12px 0}
+.cnt div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:3px 0;font-size:15px}
+.cnt b{font-family:Archivo;font-variant-numeric:tabular-nums;white-space:nowrap}
+.inv{display:grid;gap:4px;margin:6px 0 12px}
+.inv .row{display:grid;grid-template-columns:7.2em minmax(0,1fr) 2.2em;gap:8px;align-items:center;font-size:14px}
+.bar{height:12px;background:var(--soft);border-radius:3px;overflow:hidden}.bar i{display:block;height:100%;background:var(--amb)}
+.inv .n{text-align:right;font-variant-numeric:tabular-nums}
+.temps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.temps div{border-radius:8px;padding:8px;background:var(--soft);font-size:13px}
+.temps b{display:block;font-family:Archivo;font-size:22px;font-variant-numeric:tabular-nums}
+.temps .hot{background:color-mix(in srgb,var(--red) 22%,var(--bg))}
+.kh{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;margin:30px 0 10px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(165px,100%),1fr));gap:12px}
+.kpi{border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.kpi span{font-size:14px;color:var(--mut);display:block}
+.kpi b{font-family:Archivo;font-size:28px;font-weight:800;display:block;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi small{font-size:13px;color:var(--mut);white-space:nowrap}
+.kpi.main{background:var(--deep);color:#fff;border-color:var(--deep)}.kpi.main span,.kpi.main small{color:#ffffffcc}
+.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px}
+.card p{margin:2px 0 6px;font-size:14px;color:var(--mut)}
+.fig{position:relative;height:260px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font-family:"Source Sans 3",sans-serif;font-size:13px;fill:var(--mut)}
+#map text{font-size:19px}
+svg .lbl{paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-size:14px;color:var(--mut);font-weight:600}
+td.r,th.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{display:inline-block;font-size:12px;font-weight:700;border-radius:99px;padding:2px 9px;color:#fff;white-space:nowrap}
+.p-med{background:var(--grn)}.p-est{background:var(--blue)}.p-dec{background:var(--vio)}.p-ext{background:#475a50}.p-lit{background:#7f8c86}.p-sup{background:#c07c12}.p-ref{background:#5a6f8a}.p-cal{background:var(--red)}
+td input,td select,.vform input,.vform select{font:inherit;font-size:16px;height:40px;width:7.5em;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 8px}
+.pgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+.derived{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:15px;margin:8px 0 0}
+.derived b{font-family:Archivo}
+.vgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;align-items:start}
+.vform{display:flex;flex-wrap:wrap;gap:14px;margin:14px 0}
+.vform label{display:grid;gap:4px;font-size:15px}
+.say{font-size:19px;line-height:1.45}
+.say p{margin:0 0 12px}
+.say b{font-family:Archivo}
+.eq{display:grid;gap:12px}
+.eq div{border-left:0;background:var(--soft);border-radius:10px;padding:12px 14px}
+.eq code{font-family:"Cambria Math",Cambria,serif;font-size:18px;display:block;margin-bottom:4px;color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin-top:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:50%;vertical-align:-1px;margin-right:5px}
+@media(max-width:900px){.stage,.charts,.pgrid,.vgrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.clock .fig-n{font-size:40px}.temps b{font-size:18px}.run input[type=number]{width:90px}table{font-size:13px}th,td{padding:6px 4px}.kpi b{font-size:24px}}
+@media(prefers-reduced-motion:reduce){.prog i{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <h1>Simulador Di Capra</h1>
+    <p class="sub">Puesto de lácteos de cabra en los Mercados Campesinos · Plaza de los Artesanos, Parque Simón Bolívar · sábado 7:00–14:00</p>
+    <form class="run" id="run">
+      <label>Semilla<input type="number" id="seed" value="2026" min="1" step="1"></label>
+      <label>Ejecuciones<input type="number" id="reps" value="1000" min="10" max="10000" step="10"></label>
+      <label>Escenario de clima
+        <select id="esc">
+          <option value="obs">5 dic. observado (seco, soleado)</option>
+          <option value="tip">Sábado típico (lluvia al azar)</option>
+          <option value="llu">Sábado con lluvia desde las 10:00</option>
+        </select></label>
+      <label class="chk"><input type="checkbox" id="suelo" checked>Neveras en el suelo</label>
+      <label class="chk"><input type="checkbox" id="mesa" checked>Semimadurado en la mesa</label>
+      <label class="chk"><input type="checkbox" id="inc">Incertidumbre de parámetros</label>
+      <button type="submit" id="go">Simular</button>
+    </form>
+  </div>
+  <div class="prog"><i id="bar"></i></div>
+  <div class="wrap"><nav class="tabs" id="tabs">
+    <a href="#simulacion" data-v="simulacion">Simulación</a>
+    <a href="#vendedora" data-v="vendedora">Modo vendedora</a>
+    <a href="#parametros" data-v="parametros">Parámetros</a>
+    <a href="#modelo" data-v="modelo">Cómo funciona</a>
+  </nav></div>
+</header>
+
+<main class="wrap">
+<div class="banner" id="aviso">Modelo calibrado con una sola jornada observada (5 dic. 2026) y tres entrevistas. Incluye todos los componentes del sistema; sus valores son indicativos hasta que más mediciones permitan calibrarlo mejor.</div>
+
+<section class="view" id="v-simulacion">
+  <div class="stage">
+    <div>
+      <div class="plan"><svg id="map" viewBox="0 0 1000 640" role="img" aria-label="Plano del mercado con las carpas en forma de E invertida y el puesto de Di Capra en la carpa 2"></svg></div>
+      <div class="play">
+        <button type="button" id="pp">Reproducir</button>
+        <select id="spd" aria-label="Velocidad"><option value="2">2 min/s</option><option value="6" selected>6 min/s</option><option value="20">20 min/s</option></select>
+        <input type="range" id="tl" min="0" max="420" value="0" aria-label="Hora de la jornada">
+      </div>
+      <p class="cap" id="cap">Réplica 1. Gris: personas en el mercado. Ámbar: en el puesto (con borde oscuro, cliente nuevo). Verde: acaba de comprar. Los recorridos son ilustrativos: el modelo no simula por dónde camina cada persona.</p>
+    </div>
+    <aside class="ledger" aria-live="off">
+      <div class="clock"><span class="fig-n" id="hh">7:00</span><span class="chip" id="wx">seco</span></div>
+      <div class="cnt" id="cnt"></div>
+      <h3>Inventario en el puesto</h3>
+      <div class="inv" id="inv"></div>
+      <h3>Temperaturas</h3>
+      <div class="temps" id="tmp" style="margin-top:6px"></div>
+    </aside>
+  </div>
+
+  <div class="kh"><h2 id="kt">Medidas de rendimiento</h2><span class="note" id="kn"></span></div>
+  <div class="kpis" id="k1"></div>
+  <div class="kh"><h2>La vendedora y la conservación</h2></div>
+  <div class="kpis" id="k2"></div>
+
+  <div class="kh"><h2>Durante la jornada</h2><span class="note">Línea: promedio de todas las ejecuciones. Banda: 90 % central.</span></div>
+  <div class="charts">
+    <div class="card"><h3>Personas en el mercado</h3><p>Llegan muchas temprano y la tasa decae; salen poco a poco.</p><div class="fig"><svg id="cN"></svg></div></div>
+    <div class="card"><h3>Visitas al puesto por hora</h3><p>Barras: modelo. Puntos: registro del 5 dic. (7:32–11:40).</p><div class="fig"><svg id="cV"></svg></div></div>
+    <div class="card"><h3>Unidades en el puesto</h3><p>Inventario total que queda a cada hora.</p><div class="fig"><svg id="cI"></svg></div></div>
+    <div class="card"><h3>Temperatura de las neveras y del queso</h3><p>Desde la salida de Tenjo. Línea punteada: límite.</p><div class="fig"><svg id="cT"></svg></div><div class="legend" id="lT"></div></div>
+    <div class="card"><h3>Ventas del día en todas las ejecuciones</h3><p>Cuántas jornadas cayeron en cada rango de ventas.</p><div class="fig"><svg id="cH"></svg></div></div>
+    <div class="card"><h3>Lo que se vende y lo que sobra</h3><p>Promedio por producto.</p><div class="scroll"><table id="tU"></table></div></div>
+  </div>
+
+  <div class="kh"><h2>Contraste con lo observado</h2></div>
+  <div class="scroll"><table id="tC"></table></div>
+  <p class="note">Las cuatro primeras filas se usaron para calibrar el modelo en el escenario observado, así que deben coincidir. Que coincidan muestra que las ecuaciones reproducen los datos; no valida el modelo, que necesitaría otras jornadas.</p>
+</section>
+
+<section class="view" id="v-vendedora">
+  <h2>Ajuste con la experiencia de la vendedora</h2>
+  <p class="note" style="max-width:70ch">Escriba lo que lleva un sábado normal y cuánto le sobra más o menos de cada producto. El simulador ajusta qué tanto se compra cada producto y cuántas visitas recibe el puesto para que, en un sábado típico, las ventas coincidan en promedio con su experiencia. Después puede probar qué pasa si lleva más o menos, si llueve o si cambia el hielo.</p>
+  <div class="vgrid">
+    <div>
+      <div class="scroll"><table id="tV"></table></div>
+      <div class="vform">
+        <label>Día que quiere ver<select id="vesc"><option value="tip">Sábado normal</option><option value="obs">Sábado soleado y seco</option><option value="llu">Sábado con lluvia desde las 10:00</option></select></label>
+        <label>Hielo por nevera (kg)<input type="number" id="vice" value="3" min="0" step="0.5"></label>
+        <label class="chk" style="color:var(--ink)"><input type="checkbox" id="vsue" checked>Neveras en el piso</label>
+      </div>
+      <div class="play"><button type="button" id="vgo">Calcular con mi experiencia</button><button type="button" class="ghost" id="vrs">Quitar el ajuste</button></div>
+      <p class="note" id="vst"></p>
+    </div>
+    <div class="say" id="vsay"><p>Complete la tabla y pulse «Calcular con mi experiencia».</p></div>
+  </div>
+</section>
+
+<section class="view" id="v-parametros">
+  <h2>Parámetros del modelo</h2>
+  <p class="note" style="max-width:75ch">Cada valor indica su procedencia. Las <b>mediciones de campo</b> calibran el mercado y las visitas: al cambiarlas se recalculan λ₀, β, μ y θ. Con «Incertidumbre de parámetros» activada, cada ejecución sortea los valores con rango dentro de él. Los cambios se guardan en este navegador.</p>
+  <div class="legend" id="lP"></div>
+  <div class="pgrid" id="pg" style="margin-top:14px"></div>
+  <div class="card" style="margin-top:22px"><h3>Inventario y productos</h3><p>Masa del producto y del envase en kg; con ellas se calcula el calor que guarda cada nevera y los kilos que se cargan.</p><div class="scroll"><table id="tP"></table></div></div>
+  <div class="play" style="margin-top:14px"><button type="button" id="prs" class="ghost">Restablecer valores</button><button type="button" id="pgo">Simular con estos valores</button></div>
+</section>
+
+<section class="view" id="v-modelo">
+  <h2>Cómo funciona</h2>
+  <p class="note" style="max-width:75ch">Simulación de eventos discretos con paso de 1 minuto, ecuaciones diferenciales para la temperatura y Monte Carlo. Cada jornada empieza al salir de Tenjo y termina a las 14:00.</p>
+  <div class="eq" style="margin-top:14px">
+    <div><code>λ<sub>M</sub>(t) = λ<sub>0</sub> · e<sup>−β t</sup> · m<sub>ll</sub></code>Llegadas al mercado por hora. λ₀ y β se despejan para reproducir los arribos estimados de 7:00–7:36 y los contados de 7:36–8:36. Cada minuto llegan Poisson(λ<sub>M</sub>·Δt) personas; con lluvia se multiplica por m<sub>ll</sub>.</div>
+    <div><code>dN/dt = λ<sub>M</sub>(t) − μ · N(t)</code>Personas presentes. Cada minuto cada persona sale con probabilidad 1 − e<sup>−μΔt</sup>; μ se ajusta a las salidas contadas. Con lluvia, μ se multiplica.</div>
+    <div><code>λ<sub>V</sub>(t) = θ · N(t)</code>Visitas al puesto. θ = visitas observadas ÷ ∫N dt entre 7:32 y 11:40. En el modo vendedora θ se reescala para igualar lo que ella vende.</div>
+    <div><code>Fila FIFO · atención ~ U(1, 4) min habitual, U(8, 16) min nuevo · paciencia</code>La vendedora atiende sola. Una fracción de clientes es nueva y escucha la historia del producto (práctica sociomaterial), lo que alarga la atención. Si la espera supera la paciencia, la persona se va sin comprar.</div>
+    <div><code>p<sub>c</sub> ~ Beta(1 + compras, 1 + no compras) · K = 1 + Poisson(κ) · π<sub>i</sub> ∝ w<sub>i</sub> · 1[I<sub>i</sub> &gt; 0]</code>Al terminar la atención compra con probabilidad p<sub>c</sub> (se sortea una vez por jornada), lleva K unidades y elige entre los productos con existencias. w<sub>i</sub> es lo que lleva o, en el modo vendedora, lo que vende.</div>
+    <div><code>C<sub>j</sub> · dT<sub>j</sub>/dt = UA (T<sub>sa</sub> − T<sub>j</sub>) − H<sub>h</sub> T<sub>j</sub> · 1[hielo] + Q<sub>ap</sub></code>Temperatura de cada nevera. T<sub>sa</sub> = T<sub>amb</sub> + α f G / h. El hielo funde según L<sub>f</sub> dM/dt = −H<sub>h</sub> T<sub>j</sub>. Cada apertura renueva aire caliente.</div>
+    <div><code>dT<sub>q</sub>/dt = (T<sub>mesa</sub> − T<sub>q</sub>) / τ</code>Semimadurado exhibido en la mesa bajo la carpa.</div>
+    <div><code>Flexiones = aperturas con neveras en el suelo · Kilos = Σ lleva × (masa + envase) + hielo + nevera</code>Indicadores ergonómicos de exposición: al empezar a llover levanta las dos neveras (2 levantamientos) y desde ahí ya no se agacha. También se miden la ocupación de la vendedora y los minutos con dos o más clientes a la vez.</div>
+  </div>
+  <h3 style="margin-top:24px">Qué mediciones lo mejorarían</h3>
+  <p class="note" style="max-width:75ch">Conteo de llegadas desde las 7:00 y durante toda la mañana · producto comprado en cada visita y si el cliente es nuevo · duración de cada atención con cronómetro · un registrador de temperatura dentro de cada nevera · una jornada con lluvia · inventario al llegar y al cerrar.</p>
+</section>
+</main>
+
+<script>
+// ===== Motor del modelo Di Capra (sin DOM) =====
+const HOURS = [4,5,6,7,8,9,10,11,12,13,14];
+// Open-Meteo / ERA5, celda 4.675,-74.113. 5 dic. 2026 (seco) y sábados nov-dic 2016-2025.
+const CLIMA = {
+  obs:  { T:[12.5,12.1,11.5,12.7,15.1,17.7,19.8,21.2,22.5,22.6,21.0], G:[0,0,0,96,338,584,771,880,956,935,683] },
+  seco: { T:[9.4,9.1,8.9,10.9,13.4,15.5,17.2,18.4,18.7,18.8,18.3], G:[0,0,1,81,284,511,678,794,814,785,653] },
+  lluv: { T:[10.9,10.8,10.9,11.7,13.0,14.0,16.0,17.3,17.9,17.6,17.3], G:[0,0,1,50,143,279,531,638,699,640,578] },
+  // probabilidad de que llueva (>=0,1 mm) en la hora, sábados nov-dic
+  pll:  [0.12,0.12,0.11,0.09,0.10,0.12,0.28,0.34,0.44,0.57,0.57]
+};
+
+const ITEMS0 = [
+  { id:"semi", n:"Queso semimadurado", c:"Semimad.", lleva:9, precio:24000, m:0.15, env:0.01, nev:0 },
+  { id:"fres", n:"Queso fresco",       c:"Fresco",   lleva:9, precio:24000, m:0.15, env:0.01, nev:2 },
+  { id:"g400", n:"Yogur griego 400 g", c:"Griego 400", lleva:5, precio:26000, m:0.40, env:0.30, nev:2 },
+  { id:"g250", n:"Yogur griego 250 g", c:"Griego 250", lleva:3, precio:16500, m:0.25, env:0.20, nev:2 },
+  { id:"b1l",  n:"Yogur bebible 1 L",  c:"Bebible 1 L", lleva:2, precio:33000, m:1.03, env:0.45, nev:1 },
+  { id:"b220", n:"Yogur bebible 220 ml", c:"Bebible 220", lleva:8, precio:9000, m:0.23, env:0.20, nev:1 },
+  { id:"k1l",  n:"Kéfir 1 L",          c:"Kéfir 1 L", lleva:6, precio:33000, m:1.03, env:0.45, nev:1 },
+  { id:"k320", n:"Kéfir 320 ml",       c:"Kéfir 320", lleva:5, precio:13000, m:0.33, env:0.20, nev:1 }
+];
+
+// g: grupo, p: procedencia (med, est, dec, ext, lit, sup, ref), r: rango para incertidumbre
+const PARAMS0 = [
+  { id:"N0",  g:"med", l:"Arribos estimados 7:00–7:36", v:40, u:"personas", r:[30,50], p:"est", s:1 },
+  { id:"A1",  g:"med", l:"Llegadas contadas 7:36–8:36", v:30, u:"personas", p:"med", s:1 },
+  { id:"S1",  g:"med", l:"Salidas contadas 7:36–8:36",  v:15, u:"personas", p:"med", s:1 },
+  { id:"Vo",  g:"med", l:"Visitas al puesto 7:32–11:40", v:9, u:"visitas", p:"med", s:1 },
+  { id:"Co",  g:"med", l:"Visitas que compraron",        v:7, u:"visitas", p:"med", s:1 },
+  { id:"NCo", g:"med", l:"Visitas que no compraron",     v:1, u:"visitas", p:"med", s:1 },
+  { id:"mll", g:"mer", l:"Llegadas cuando llueve (fracción)", v:0.5, u:"×", r:[0.3,0.8], p:"sup", s:0.05 },
+  { id:"mul", g:"mer", l:"Salidas cuando llueve (× tasa normal)", v:2, u:"×", r:[1,3], p:"sup", s:0.25 },
+  { id:"kap", g:"pue", l:"Unidades extra por compra κ", v:0.5, u:"unid.", r:[0,1], p:"sup", s:0.1 },
+  { id:"pnu", g:"pue", l:"Clientes nuevos (cuenta la historia)", v:0.25, u:"fracción", r:[0.1,0.5], p:"est", s:0.05 },
+  { id:"dh1", g:"pue", l:"Atención cliente habitual: mínimo", v:1, u:"min", p:"est", s:0.5 },
+  { id:"dh2", g:"pue", l:"Atención cliente habitual: máximo", v:4, u:"min", p:"dec", s:0.5 },
+  { id:"dn1", g:"pue", l:"Atención cliente nuevo: mínimo", v:8, u:"min", p:"est", s:0.5 },
+  { id:"dn2", g:"pue", l:"Atención cliente nuevo: máximo", v:16, u:"min", p:"est", s:0.5 },
+  { id:"pac", g:"pue", l:"Paciencia en la fila", v:5, u:"min", r:[3,10], p:"sup", s:0.5 },
+  { id:"pdg", g:"pue", l:"Visitas con degustación (abre nevera)", v:0.5, u:"fracción", p:"sup", s:0.05 },
+  { id:"UA",  g:"nev", l:"Pérdida por paredes UA (por nevera)", v:1.0, u:"W/K", r:[0.5,1.5], p:"lit", s:0.1 },
+  { id:"ice", g:"nev", l:"Hielo por nevera", v:3, u:"kg", r:[2,4], p:"sup", s:0.5 },
+  { id:"Hh",  g:"nev", l:"Enfriamiento del hielo H", v:2, u:"W/K", r:[1,3], p:"sup", s:0.1 },
+  { id:"T0",  g:"nev", l:"Temperatura al cargar en Tenjo", v:4, u:"°C", r:[2,6], p:"ref", s:0.5 },
+  { id:"via", g:"nev", l:"Trayecto Tenjo–Bogotá (con tráfico)", v:60, u:"min", r:[45,90], p:"dec", s:5 },
+  { id:"mon", g:"nev", l:"Montaje antes de las 7:00", v:30, u:"min", p:"sup", s:5 },
+  { id:"alf", g:"nev", l:"Absorción solar de la nevera α", v:0.5, u:"—", r:[0.3,0.7], p:"lit", s:0.05 },
+  { id:"fs",  g:"nev", l:"Sol que entra bajo la carpa f", v:0.1, u:"fracción", r:[0,0.3], p:"sup", s:0.05 },
+  { id:"ho",  g:"nev", l:"Convección exterior h", v:15, u:"W/m²·K", r:[10,25], p:"lit", s:1 },
+  { id:"Vai", g:"nev", l:"Aire interior de la nevera", v:40, u:"L", p:"sup", s:5 },
+  { id:"phi", g:"nev", l:"Aire renovado por apertura", v:0.5, u:"fracción", p:"sup", s:0.05 },
+  { id:"tab", g:"nev", l:"Tiempo abierta por apertura", v:20, u:"s", p:"sup", s:5 },
+  { id:"Mnv", g:"nev", l:"Masa de la nevera vacía", v:3, u:"kg", p:"sup", s:0.5 },
+  { id:"Tli", g:"nev", l:"Límite de conservación en nevera", v:6, u:"°C", p:"ref", s:0.5 },
+  { id:"tau", g:"mes", l:"Tiempo de respuesta del queso τ", v:1.0, u:"h", r:[0.5,1.5], p:"sup", s:0.1 },
+  { id:"alm", g:"mes", l:"Absorción solar en la mesa", v:0.5, u:"—", p:"sup", s:0.05 },
+  { id:"Tlq", g:"mes", l:"Límite del semimadurado", v:8, u:"°C", p:"dec", s:0.5 }
+];
+
+function rngOf(seed) {
+  let a = (seed >>> 0) || 1;
+  return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function poisson(R, l) {
+  if (l <= 0) return 0;
+  if (l > 30) { const z = Math.sqrt(-2 * Math.log(R() || 1e-12)) * Math.cos(2 * Math.PI * R()); return Math.max(0, Math.round(l + Math.sqrt(l) * z)); }
+  const L = Math.exp(-l); let k = 0, p = 1; do { k++; p *= R(); } while (p > L); return k - 1;
+}
+function gamma(R, a) {
+  if (a < 1) return gamma(R, a + 1) * Math.pow(R(), 1 / a);
+  const d = a - 1 / 3, c = 1 / Math.sqrt(9 * d);
+  for (;;) { let x, v; do { x = Math.sqrt(-2 * Math.log(R() || 1e-12)) * Math.cos(2 * Math.PI * R()); v = 1 + c * x; } while (v <= 0); v = v * v * v; const u = R(); if (Math.log(u) < 0.5 * x * x + d - d * v + d * Math.log(v)) return d * v; }
+}
+const beta = (R, a, b) => { const x = gamma(R, a); return x / (x + gamma(R, b)); };
+
+// ---- calibración desde las mediciones ----
+function odeN(l0, b, mu, t1) { // integra N de 0 a t1 (h), paso 1 min; devuelve arreglo por minuto
+  const n = Math.round(t1 * 60), N = new Float64Array(n + 1); let x = 0;
+  for (let i = 0; i < n; i++) { const t = i / 60; x += (l0 * Math.exp(-b * t) - mu * x) / 60; N[i + 1] = x; }
+  return N;
+}
+const integ = (N, a, b) => { let s = 0; for (let i = Math.round(a * 60); i < Math.round(b * 60); i++) s += (N[i] + N[i + 1]) / 2 / 60; return s; };
+const _cal = new Map();
+function calibrar(N0, A1, S1, Vo) {
+  const key = [N0, A1, S1, Vo].join("|"); if (_cal.has(key)) return _cal.get(key);
+  const t0 = 0.6, t1 = 1.6, ratio = A1 / Math.max(N0, 1e-6);
+  const g = b => b < 1e-6 ? (t1 - t0) / t0 : (Math.exp(-b * t0) - Math.exp(-b * t1)) / (1 - Math.exp(-b * t0));
+  let lo = 0, hi = 20, b;
+  if (ratio >= g(0)) b = 0; else { for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2; if (g(m) > ratio) lo = m; else hi = m; } b = (lo + hi) / 2; }
+  const l0 = b < 1e-6 ? N0 / t0 : N0 * b / (1 - Math.exp(-b * t0));
+  let mu = 0.3, N;
+  for (let k = 0; k < 40; k++) { N = odeN(l0, b, mu, 4.7); const I = integ(N, t0, t1); mu = 0.5 * mu + 0.5 * (S1 / Math.max(I, 1e-6)); }
+  N = odeN(l0, b, mu, 4.7);
+  const th = Vo / Math.max(integ(N, 32 / 60, 280 / 60), 1e-6);
+  const r = { l0, b, mu, th }; _cal.set(key, r); return r;
+}
+
+function climaEn(esc, tmin, lloviendo) { // tmin: minutos desde 7:00
+  const h = 7 + tmin / 60, i = Math.min(Math.max(h - 4, 0), 10), k = Math.min(Math.floor(i), 9), f = i - k;
+  const src = esc === "obs" ? CLIMA.obs : (lloviendo ? CLIMA.lluv : CLIMA.seco);
+  return { T: src.T[k] * (1 - f) + src.T[k + 1] * f, G: src.G[k] * (1 - f) + src.G[k + 1] * f };
+}
+
+// ---- una jornada ----
+// P: valores de parámetros (ya sorteados), items: inventario, o: {esc, suelo, w (pesos), thx (θ fijo opcional), log}
+function jornada(R, P, items, o) {
+  const cal = calibrar(P.N0, P.A1, P.S1, P.Vo);
+  const th = o.thx != null ? o.thx : cal.th;
+  const pc = beta(R, 1 + P.Co, 1 + P.NCo);
+  const nI = items.length, I = items.map(it => it.lleva), w = o.w || items.map(it => it.lleva);
+  const tS = -Math.round(P.via + P.mon), tE = 420;
+  // lluvia: un sorteo; llueve en la hora h si U < P(h) (probabilidades crecientes -> la lluvia persiste)
+  const U = R(); const llueveH = h => o.esc === "llu" ? h >= 10 : o.esc === "tip" ? U < CLIMA.pll[Math.min(Math.max(h - 4, 0), 10)] : false;
+  // estado
+  let nextId = 1; const pres = []; // ids presentes que no están en el puesto
+  const enPuesto = new Set(); const fila = []; let srv = null;
+  const T = [0, P.T0, P.T0], M = [0, P.ice, P.ice]; let Tq = P.T0, semiEnMesa = false;
+  const ap = [0, 0, 0]; let flex = 0, lev = 0, elevadas = !o.suelo, yaLlovio = false;
+  const r = { entraron: 0, visitas: 0, atendidos: 0, compraron: 0, abandonos: 0, espera: 0, nEsp: 0, ventas: 0, unid: 0, perdidas: 0,
+    v_obs: 0, a_obs: 0, s_obs: 0, multi: 0, ocup: 0, sobreT: [0, 0, 0], Tmax: [0, -99, -99], sobreQ: 0, Tqmax: -99, llovio: false,
+    agot: new Array(nI).fill(null), pc };
+  const kg = [0, P.Mnv + P.ice, P.Mnv + P.ice];
+  items.forEach(it => { const j = it.nev === 0 ? 2 : it.nev; kg[j] += it.lleva * (it.m + it.env); });
+  r.kg = [kg[1], kg[2]];
+  const ser = o.ser ? { tS, N: new Float32Array(tE + 1), inv: new Float32Array(tE + 1), T1: new Float32Array(tE - tS + 1), T2: new Float32Array(tE - tS + 1), Tq: new Float32Array(tE + 1), vis: new Float32Array(7) } : null;
+  const log = o.log ? { tS, min: [] } : null;
+  const abrir = (j, ev) => { if (j < 1) return; ap[j]++; if (!elevadas) flex++; if (ev) ev.push(["ap", j]); const c = climaEn(o.esc, tCur, llNow); const qa = (1.2 * 1.005 * P.Vai / 1000 * P.phi + 5 * 0.15 * P.tab / 1000) * (c.T - T[j]); T[j] += qa / capac(j); };
+  const capac = j => { let C = 2; items.forEach((it, i) => { const jj = it.nev === 0 ? (semiEnMesa ? -1 : 2) : it.nev; if (jj === j) C += I[i] * (it.m * 3.8 + it.env * 0.84); }); return C; };
+  let tCur = tS, llNow = false;
+  for (let t = tS; t <= tE; t++) {
+    tCur = t; const hora = Math.floor(7 + t / 60); llNow = t >= 0 && llueveH(hora);
+    const ev = log ? [] : null;
+    if (llNow && !yaLlovio) { yaLlovio = true; r.llovio = true; if (!elevadas) { lev += 2; elevadas = true; if (ev) ev.push(["lev"]); } }
+    const c = climaEn(o.esc, t, llNow);
+    const enViaje = t < -P.mon;
+    const Tsa = enViaje ? c.T : c.T + P.alf * P.fs * c.G / P.ho;
+    if (t === 0 && o.mesa) { semiEnMesa = true; Tq = T[2]; }
+    for (const j of [1, 2]) {
+      const C = capac(j), h = M[j] > 0 ? P.Hh * T[j] : 0;
+      T[j] += (P.UA * (Tsa - T[j]) - h) * 0.06 / C;
+      if (M[j] > 0) M[j] = Math.max(0, M[j] - Math.max(h, 0) * 0.06 / 334);
+      if (t >= 0 && t < tE) { if (T[j] > P.Tli) r.sobreT[j]++; }
+      if (t >= 0) r.Tmax[j] = Math.max(r.Tmax[j], T[j]);
+    }
+    if (ser) { ser.T1[t - tS] = T[1]; ser.T2[t - tS] = T[2]; }
+    if (t < 0) { if (log) log.min.push({ t, ev, N: 0, T1: T[1], T2: T[2], Tq: null, ll: false, fila: 0, inv: I.slice() }); continue; }
+    if (!semiEnMesa) { Tq = T[2]; r.Tqmax = Math.max(r.Tqmax, Tq); if (t < tE && Tq > P.Tlq) r.sobreQ++; }
+    else { const Tm = c.T + P.alm * P.fs * c.G / P.ho; Tq += (Tm - Tq) / (P.tau * 60); if (t < tE && Tq > P.Tlq) r.sobreQ++; r.Tqmax = Math.max(r.Tqmax, Tq); }
+    if (t < tE) {
+      // salidas (no salen quienes están en el puesto)
+      const q = 1 - Math.exp(-cal.mu * (llNow ? P.mul : 1) / 60);
+      for (let k = pres.length - 1; k >= 0; k--) if (R() < q) { const id = pres[k]; pres[k] = pres[pres.length - 1]; pres.pop(); if (ev) ev.push(["sal", id]); if (t >= 36 && t < 96) r.s_obs++; }
+      // llegadas
+      const A = poisson(R, cal.l0 * Math.exp(-cal.b * t / 60) * (llNow ? P.mll : 1) / 60);
+      for (let k = 0; k < A; k++) { const id = nextId++; pres.push(id); r.entraron++; if (ev) ev.push(["lle", id]); }
+      if (t >= 36 && t < 96) r.a_obs += A;
+      // visitas al puesto
+      const Ntot = pres.length + enPuesto.size;
+      const V = poisson(R, th * Ntot / 60);
+      for (let k = 0; k < V && pres.length; k++) {
+        const ix = Math.floor(R() * pres.length), id = pres[ix]; pres[ix] = pres[pres.length - 1]; pres.pop();
+        const nuevo = R() < P.pnu; enPuesto.add(id); fila.push({ id, t, nuevo }); r.visitas++;
+        if (t >= 32 && t < 280) r.v_obs++;
+        if (ser) ser.vis[Math.min(6, Math.floor(t / 60))]++;
+        if (ev) ev.push(["vis", id, nuevo]);
+      }
+      // abandonos por paciencia
+      for (let k = fila.length - 1; k >= 0; k--) if (t - fila[k].t > P.pac) { const f = fila.splice(k, 1)[0]; enPuesto.delete(f.id); pres.push(f.id); r.abandonos++; if (ev) ev.push(["aba", f.id]); }
+    }
+    // fin de atención
+    if (srv && t >= srv.fin) {
+      const id = srv.id; let compra = R() < pc, got = [];
+      if (compra) {
+        r.compraron++; const K = 1 + poisson(R, P.kap); const usadas = new Set();
+        for (let k = 0; k < K; k++) {
+          let S = 0; for (let i = 0; i < nI; i++) if (I[i] > 0) S += w[i];
+          if (S <= 0) { r.perdidas++; continue; }
+          let x = R() * S, i = 0; for (; i < nI; i++) if (I[i] > 0) { x -= w[i]; if (x <= 0) break; }
+          i = Math.min(i, nI - 1); I[i]--; r.unid++; r.ventas += items[i].precio; got.push(i);
+          if (I[i] === 0) r.agot[i] = t;
+          const j = items[i].nev || (semiEnMesa ? 0 : 2); if (j > 0) usadas.add(j);
+        }
+        usadas.forEach(j => abrir(j, ev));
+      }
+      enPuesto.delete(id); if (t < tE) pres.push(id); srv = null; if (ev) ev.push(["fin", id, compra, got]);
+    }
+    // inicio de atención
+    if (!srv && fila.length && t < tE) {
+      const f = fila.shift(); const d = f.nuevo ? P.dn1 + R() * (P.dn2 - P.dn1) : P.dh1 + R() * (P.dh2 - P.dh1);
+      srv = { id: f.id, fin: t + Math.max(1, Math.round(d)) }; r.atendidos++; r.espera += t - f.t; r.nEsp++;
+      if (R() < P.pdg) abrir(R() < 0.5 ? 1 : 2, ev);
+      if (ev) ev.push(["ini", f.id]);
+    }
+    if (t < tE) { if (srv) r.ocup++; if ((srv ? 1 : 0) + fila.length >= 2) r.multi++; }
+    if (ser) { ser.N[t] = pres.length + enPuesto.size; ser.inv[t] = I.reduce((a, b) => a + b, 0); ser.Tq[t] = Tq; }
+    if (log) log.min.push({ t, ev, N: pres.length + enPuesto.size, T1: T[1], T2: T[2], Tq, ll: llNow, fila: fila.length, srv: srv ? srv.id : null, inv: I.slice(), ventas: r.ventas, comp: r.compraron, vis: r.visitas, ent: r.entraron, aba: r.abandonos, Ta: c.T });
+  }
+  r.sobra = I; r.ap = [ap[1], ap[2]]; r.flex = flex; r.lev = lev; r.esperaM = r.nEsp ? r.espera / r.nEsp : 0;
+  r.sobraT = I.reduce((a, b) => a + b, 0);
+  return { r, ser, log };
+}
+
+function sortear(R, base, incert) {
+  const P = {}; PARAMS0.forEach(d => { P[d.id] = base[d.id]; });
+  // el rango se desplaza con el valor elegido: [v - (v0 - r0), v + (r1 - v0)], sin bajar de 0
+  if (incert) PARAMS0.forEach(d => { if (d.r) { const a = Math.max(0, base[d.id] - (d.v - d.r[0])), b = base[d.id] + (d.r[1] - d.v); P[d.id] = a + R() * (b - a); } });
+  if (incert) P.N0 = Math.round(P.N0);
+  return P;
+}
+
+if (typeof module !== "undefined") module.exports = { jornada, calibrar, sortear, rngOf, PARAMS0, ITEMS0, CLIMA, beta };
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const fmt$ = v => "$" + Math.round(v).toLocaleString("es-CO");
+const f1 = v => (Math.round(v * 10) / 10).toLocaleString("es-CO");
+const f0 = v => Math.round(v).toLocaleString("es-CO");
+const hm = t => { const m = Math.round(7 * 60 + t), h = Math.floor(m / 60), mm = ((m % 60) + 60) % 60; return h + ":" + String(mm).padStart(2, "0"); };
+const PROV = { med: "Medido", est: "Estimado", dec: "Declarado", ext: "Dato externo", lit: "Literatura", sup: "Supuesto", ref: "Norma de referencia", cal: "Calibrado" };
+const pill = p => `<span class="pill p-${p}">${PROV[p]}</span>`;
+const GROUPS = { med: "Mediciones de campo (calibran el modelo)", mer: "Mercado", pue: "Puesto y atención", nev: "Neveras y transporte", mes: "Queso en la mesa" };
+
+// ---------- estado ----------
+const KEY = "dicapra-sim-v1";
+let base = {}, items = [], ajuste = null, res = null, rep0 = null;
+function defaults() { base = {}; PARAMS0.forEach(d => base[d.id] = d.v); items = ITEMS0.map(x => ({ ...x })); }
+defaults();
+try { const s = JSON.parse(localStorage.getItem(KEY) || "null"); if (s) { Object.assign(base, s.base || {}); if (s.items && s.items.length === items.length) items = s.items; ["seed", "reps", "esc"].forEach(k => { if (s[k] != null) $(k).value = s[k]; }); ["suelo", "mesa", "inc"].forEach(k => { if (s[k] != null) $(k).checked = s[k]; }); ajuste = s.ajuste || null; } } catch (e) {}
+function save() { try { localStorage.setItem(KEY, JSON.stringify({ base, items, ajuste, seed: $("seed").value, reps: $("reps").value, esc: $("esc").value, suelo: $("suelo").checked, mesa: $("mesa").checked, inc: $("inc").checked })); } catch (e) {} }
+
+// ---------- pestañas ----------
+function route() { const v = (location.hash || "#simulacion").slice(1); const ok = ["simulacion", "vendedora", "parametros", "modelo"].includes(v) ? v : "simulacion";
+  document.querySelectorAll("section.view").forEach(s => s.classList.toggle("on", s.id === "v-" + ok));
+  document.querySelectorAll("#tabs a").forEach(a => a.toggleAttribute("aria-current", a.dataset.v === ok)); if (ok === "simulacion") drawAll(); }
+addEventListener("hashchange", route);
+
+// ---------- simulación Monte Carlo ----------
+const GRID = []; for (let t = -150; t <= 420; t += 5) GRID.push(t);
+function itemsRun() { const m = $("mesa").checked; return items.map(it => ({ ...it, nev: it.id === "semi" ? (m ? 0 : 2) : it.nev })); }
+async function simular(opt = {}) {
+  const seed = Math.max(1, parseInt($("seed").value) || 1), n = Math.min(10000, Math.max(10, parseInt($("reps").value) || 1000));
+  const esc = opt.esc || $("esc").value, suelo = opt.suelo ?? $("suelo").checked, inc = $("inc").checked, its = itemsRun();
+  const B = { ...base, ...(opt.over || {}) };
+  const o = { esc, suelo, mesa: $("mesa").checked, w: ajuste ? ajuste.w : null, thx: ajuste ? ajuste.thx : null };
+  const keys = ["entraron", "visitas", "atendidos", "compraron", "abandonos", "esperaM", "ventas", "unid", "sobraT", "ocup", "multi", "flex", "lev", "Tqmax", "sobreQ", "v_obs", "a_obs", "s_obs", "perdidas"];
+  const R = { n, esc, K: {}, sobra: items.map(() => 0), agot: items.map(() => 0), agotT: items.map(() => []), T1m: [], T2m: [], s1: [], s2: [], kg1: [], kg2: [], pcv: [],
+    S: { N: GRID.map(() => []), inv: GRID.map(() => []), T1: GRID.map(() => []), T2: GRID.map(() => []), Tq: GRID.map(() => []) }, vis: [0, 1, 2, 3, 4, 5, 6].map(() => []), Ta: [] };
+  keys.forEach(k => R.K[k] = []);
+  const bar = $("bar"); let k = 0;
+  while (k < n) {
+    const end = Math.min(n, k + 50);
+    for (; k < end; k++) {
+      const rng = rngOf(seed * 1000003 + k * 7919);
+      const P = sortear(rng, B, inc);
+      const out = jornada(rng, P, its, { ...o, ser: true, log: k === 0 });
+      const r = out.r, s = out.ser;
+      keys.forEach(x => R.K[x].push(r[x]));
+      r.sobra.forEach((v, i) => R.sobra[i] += v / n); r.agot.forEach((v, i) => { if (v != null) { R.agot[i] += 1 / n; R.agotT[i].push(v); } });
+      R.T1m.push(r.Tmax[1]); R.T2m.push(r.Tmax[2]); R.s1.push(r.sobreT[1]); R.s2.push(r.sobreT[2]); R.kg1.push(r.kg[0]); R.kg2.push(r.kg[1]); R.pcv.push(r.compraron / Math.max(1, r.atendidos));
+      GRID.forEach((t, g) => { if (t >= 0) { R.S.N[g].push(s.N[t]); R.S.inv[g].push(s.inv[t]); R.S.Tq[g].push(s.Tq[t]); } if (t >= s.tS) { R.S.T1[g].push(s.T1[t - s.tS]); R.S.T2[g].push(s.T2[t - s.tS]); } });
+      s.vis.forEach((v, h) => R.vis[h].push(v));
+      if (k === 0) rep0 = out.log;
+    }
+    bar.style.width = (100 * k / n) + "%"; await new Promise(r => setTimeout(r, 0));
+  }
+  GRID.forEach(t => R.Ta.push(climaEn(esc, t, false).T));
+  setTimeout(() => bar.style.width = "0", 400);
+  return R;
+}
+const q = (a, p) => { if (!a.length) return NaN; const s = Float64Array.from(a).sort(); const i = (s.length - 1) * p, lo = Math.floor(i); return s[lo] + (s[Math.ceil(i)] - s[lo]) * (i - lo); };
+const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN;
+const band = a => ({ m: mean(a), lo: q(a, 0.05), hi: q(a, 0.95) });
+
+// ---------- KPIs ----------
+function kpi(label, a, f, main) { const b = band(a); return `<div class="kpi${main ? " main" : ""}"><span>${label}</span><b>${f(b.m)}</b><small>90 %: ${f(b.lo)} – ${f(b.hi)}</small></div>`; }
+function renderK() {
+  if (!res) return; const K = res.K;
+  $("kt").textContent = "Medidas de rendimiento · " + { obs: "5 dic. observado", tip: "sábado típico", llu: "lluvia desde las 10:00" }[res.esc];
+  $("kn").textContent = `Promedio de ${res.n.toLocaleString("es-CO")} jornadas${ajuste ? " · ajustado a la experiencia de la vendedora" : ""}`;
+  const abP = K.abandonos.map((v, i) => 100 * v / Math.max(1, K.visitas[i]));
+  $("k1").innerHTML = [kpi("Ventas del día", K.ventas, fmt$, 1), kpi("Personas que entran al mercado", K.entraron, f0), kpi("Visitas al puesto", K.visitas, f1), kpi("Clientes que compran", K.compraron, f1),
+    kpi("Espera promedio en la fila", K.esperaM, v => f1(v) + " min"), kpi("Se van por la espera", abP, v => f0(v) + " %"), kpi("Unidades vendidas", K.unid, f1), kpi("Unidades sin vender", K.sobraT, f1)].join("");
+  $("k2").innerHTML = [kpi("Tiempo atendiendo", K.ocup.map(v => 100 * v / 420), v => f0(v) + " %"), kpi("Minutos con 2 o más clientes", K.multi, f0), kpi("Flexiones para abrir neveras", K.flex, f1), kpi("Levantamientos por lluvia", K.lev, f1),
+    kpi("Kilos nevera 1 (bebidas)", res.kg1, v => f1(v) + " kg"), kpi("Kilos nevera 2 (cucharables)", res.kg2, v => f1(v) + " kg"),
+    kpi("Nevera 1: minutos sobre " + base.Tli + " °C", res.s1, f0), kpi("Nevera 2: minutos sobre " + base.Tli + " °C", res.s2, f0), kpi("Semimadurado: minutos sobre " + base.Tlq + " °C", K.sobreQ, f0), kpi("Temperatura máx. nevera 2", res.T2m, v => f1(v) + " °C")].join("");
+  // tabla de productos
+  $("tU").innerHTML = `<thead><tr><th>Producto</th><th class="r">Lleva</th><th class="r">Vende</th><th class="r">Sobra</th><th class="r">Se agota</th></tr></thead><tbody>` +
+    items.map((it, i) => `<tr><td>${it.n}</td><td class="r">${it.lleva}</td><td class="r">${f1(it.lleva - res.sobra[i])}</td><td class="r">${f1(res.sobra[i])}</td><td class="r">${f0(100 * res.agot[i])} %${res.agotT[i].length ? " · " + hm(q(res.agotT[i], 0.5)) : ""}</td></tr>`).join("") + `</tbody>`;
+  // contraste
+  const val = items.reduce((s, it) => s + it.lleva * it.precio, 0);
+  const rows = [["Llegadas 7:36–8:36", "30 contadas", K.a_obs, f0, "Calibrado"], ["Salidas 7:36–8:36", "15 contadas", K.s_obs, f0, "Calibrado"], ["Visitas al puesto 7:32–11:40", "9 (8 válidas + 1 sin cerrar)", K.v_obs, f1, "Calibrado"],
+    ["Proporción de visitas atendidas que compran", "7 de 8 (0,88)", res.pcv, v => v.toFixed(2).replace(".", ","), "Calibrado (Beta)"], ["Llegadas totales en la jornada", "no medido", K.entraron, f0, "Predicción"], ["Valor de lo que lleva", "«ochocientos a un millón» (entrevista)", [val], fmt$, "Contraste"]];
+  $("tC").innerHTML = `<thead><tr><th>Indicador</th><th>Observado</th><th class="r">Modelo (prom.)</th><th class="r">90 %</th><th>Uso</th></tr></thead><tbody>` +
+    rows.map(r => { const b = band(r[2]); return `<tr><td>${r[0]}</td><td>${r[1]}</td><td class="r">${r[3](b.m)}</td><td class="r">${r[3](b.lo)} – ${r[3](b.hi)}</td><td>${r[4]}</td></tr>`; }).join("") + `</tbody>`;
+}
+
+// ---------- gráficas ----------
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+function lineChart(svg, cfg) {
+  const W = svg.clientWidth, H = svg.clientHeight; if (!W || !H) return;
+  const m = { l: 40, r: 14, t: 10, b: 26 }, x0 = cfg.x0, x1 = cfg.x1;
+  let ymin = cfg.ymin ?? Infinity, ymax = -Infinity;
+  cfg.ser.forEach(s => s.pts.forEach(p => { if (isFinite(p.hi ?? p.m)) { ymax = Math.max(ymax, p.hi ?? p.m); if (cfg.ymin == null) ymin = Math.min(ymin, p.lo ?? p.m); } }));
+  (cfg.refs || []).forEach(r => { ymax = Math.max(ymax, r.y); ymin = Math.min(ymin, r.y); });
+  if (!isFinite(ymax)) return; const step = niceStep((ymax - ymin) / 4); ymin = Math.floor(ymin / step) * step; ymax = Math.ceil(ymax / step) * step || 1;
+  const X = t => m.l + (t - x0) / (x1 - x0) * (W - m.l - m.r), Y = v => H - m.b - (v - ymin) / (ymax - ymin) * (H - m.t - m.b);
+  let h = "";
+  for (let v = ymin; v <= ymax + 1e-9; v += step) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${f0(v)}</text>`;
+  const hs = W < 520 ? 120 : 60;
+  for (let t = Math.ceil(x0 / hs) * hs; t <= x1; t += hs) h += `<text x="${X(t)}" y="${H - 6}" text-anchor="middle">${hm(t)}</text>`;
+  if (x0 < 0) h += `<rect x="${X(x0)}" y="${m.t}" width="${X(0) - X(x0)}" height="${H - m.t - m.b}" fill="var(--soft)"/><text x="${X(x0) + 4}" y="${m.t + 14}">viaje y montaje</text>`;
+  (cfg.refs || []).forEach((r, i) => h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(r.y)}" y2="${Y(r.y)}" stroke="${r.c}" stroke-dasharray="5 4"/><text class="lbl" x="${i ? m.l + 6 : W - m.r - 4}" y="${Y(r.y) + (i ? -5 : 14)}" text-anchor="${i ? "start" : "end"}">${r.l}</text>`);
+  cfg.ser.forEach(s => {
+    const pts = s.pts.filter(p => isFinite(p.m));
+    if (pts[0] && pts[0].lo != null) h += `<path d="M${pts.map(p => X(p.t) + "," + Y(p.hi)).join("L")}L${pts.slice().reverse().map(p => X(p.t) + "," + Y(p.lo)).join("L")}Z" fill="${s.c}" opacity=".16"/>`;
+    h += `<path d="M${pts.map(p => X(p.t) + "," + Y(p.m)).join("L")}" fill="none" stroke="${s.c}" stroke-width="${s.w || 2.5}" ${s.dash ? 'stroke-dasharray="3 4"' : ""}/>`;
+  });
+  if (cfg.cursor != null && cfg.cursor >= x0) h += `<line x1="${X(cfg.cursor)}" x2="${X(cfg.cursor)}" y1="${m.t}" y2="${H - m.b}" stroke="var(--amb)" stroke-width="1.5"/>`;
+  svg.innerHTML = h;
+}
+function niceStep(r) { const p = Math.pow(10, Math.floor(Math.log10(r || 1))), f = r / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
+const pts = (arrs, from) => GRID.map((t, g) => t < from || !arrs[g].length ? { t, m: NaN } : { t, ...band(arrs[g]) });
+function drawCharts() {
+  if (!res) return; const cur = tNow;
+  lineChart($("cN"), { x0: 0, x1: 420, ymin: 0, ser: [{ pts: pts(res.S.N, 0), c: css("--grn") }], cursor: cur });
+  lineChart($("cI"), { x0: 0, x1: 420, ymin: 0, ser: [{ pts: pts(res.S.inv, 0), c: css("--amb") }], cursor: cur });
+  const mesa = $("mesa").checked;
+  lineChart($("cT"), { x0: -150, x1: 420, ser: [{ pts: GRID.map((t, g) => ({ t, m: res.Ta[g] })), c: css("--mut"), w: 1.5, dash: 1 }, { pts: pts(res.S.T1, -150), c: css("--blue") }, { pts: pts(res.S.T2, -150), c: css("--vio") }].concat(mesa ? [{ pts: pts(res.S.Tq, 0), c: css("--red") }] : []),
+    refs: [{ y: base.Tli, l: "límite nevera " + base.Tli + " °C", c: css("--red") }].concat(mesa ? [{ y: base.Tlq, l: "semimadurado " + base.Tlq + " °C", c: css("--red") }] : []), cursor: cur });
+  $("lT").innerHTML = `<span><i style="background:var(--blue)"></i>Nevera 1 · bebidas</span><span><i style="background:var(--vio)"></i>Nevera 2 · cucharables</span>${mesa ? '<span><i style="background:var(--red)"></i>Semimadurado en mesa</span>' : ""}<span><i style="background:var(--mut)"></i>Aire (Open-Meteo)</span>`;
+  // visitas por hora
+  { const s = $("cV"), W = s.clientWidth, H = s.clientHeight; if (W) {
+    const m = { l: 34, r: 10, t: 12, b: 26 }, obs = [2, 3, 1, 2, 1, null, null], B = res.vis.map(band), ymax = Math.max(4, ...B.map(b => b.hi)) + 0.5;
+    const bw = (W - m.l - m.r) / 7, Y = v => H - m.b - v / ymax * (H - m.t - m.b); let h = "";
+    for (let v = 0; v <= ymax; v += niceStep(ymax / 4)) h += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${f0(v)}</text>`;
+    B.forEach((b, i) => { const x = m.l + i * bw; h += `<rect x="${x + bw * .18}" y="${Y(b.m)}" width="${bw * .64}" height="${Y(0) - Y(b.m)}" fill="var(--amb)" rx="3"/><line x1="${x + bw / 2}" x2="${x + bw / 2}" y1="${Y(b.lo)}" y2="${Y(b.hi)}" stroke="var(--ink)" stroke-width="1.2"/><text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${7 + i}h</text>`;
+      if (obs[i] != null) h += `<circle cx="${x + bw / 2}" cy="${Y(obs[i])}" r="6" fill="var(--deep)" stroke="var(--bg)" stroke-width="2"/>`; });
+    s.innerHTML = h; } }
+  // histograma de ventas
+  { const s = $("cH"), W = s.clientWidth, H = s.clientHeight; if (W) {
+    const v = res.K.ventas, mx = Math.max(...v, 1), nb = 14, st = niceStep(mx / nb), bins = new Array(Math.ceil(mx / st) + 1).fill(0); v.forEach(x => bins[Math.floor(x / st)]++);
+    const m = { l: 34, r: 10, t: 12, b: 26 }, bm = Math.max(...bins), bw = (W - m.l - m.r) / bins.length, Y = c => H - m.b - c / bm * (H - m.t - m.b); let h = "";
+    bins.forEach((c, i) => h += `<rect x="${m.l + i * bw + 1}" y="${Y(c)}" width="${Math.max(1, bw - 2)}" height="${Y(0) - Y(c)}" fill="var(--grn)" rx="2"/>`);
+    const lab = W < 520 ? 4 : 2; for (let i = 0; i < bins.length; i += lab) h += `<text x="${m.l + i * bw}" y="${H - 6}" text-anchor="middle">${f0(i * st / 1000)}k</text>`;
+    const mm = mean(v); h += `<line x1="${m.l + mm / st * bw}" x2="${m.l + mm / st * bw}" y1="${m.t}" y2="${H - m.b}" stroke="var(--amb)" stroke-width="2"/><text class="lbl" x="${m.l + mm / st * bw + 6}" y="${m.t + 12}">promedio ${fmt$(mm)}</text>`;
+    s.innerHTML = h; } }
+}
+let roC; function watchCharts() { roC = new ResizeObserver(() => drawCharts()); ["cN", "cV", "cI", "cT", "cH"].forEach(i => roC.observe($(i))); }
+
+// ---------- plano del mercado ----------
+const NS = "http://www.w3.org/2000/svg";
+const TOP = [], RIGHT = [], BOT = [], MID = [];
+for (let i = 0; i < 6; i++) TOP.push({ x: 352 + i * 95, y: 22, w: 90, h: 56, face: "b" });
+for (let i = 0; i < 6; i++) RIGHT.push({ x: 930, y: 92 + i * 78, w: 58, h: 74, face: "l" });
+for (let i = 0; i < 6; i++) BOT.push({ x: 352 + i * 95, y: 562, w: 90, h: 56, face: "t" });
+for (let i = 0; i < 5; i++) MID.push({ x: 352 + i * 92, y: 292, w: 88, h: 56, face: "b" });
+const DC = { x: 352 + 95 + 22, y: 98 }; // frente de la mesa de Di Capra
+function tentSVG(c, k) {
+  let s = `<g><rect x="${c.x}" y="${c.y}" width="${c.w}" height="${c.h}" rx="4" fill="var(--tent)" stroke="var(--line)" stroke-width="1.5"/>`;
+  const tb = 9;
+  if (c.face === "b" || c.face === "t") { const ty = c.face === "b" ? c.y + c.h - tb - 3 : c.y + 3; for (let h = 0; h < 2; h++) s += `<rect x="${c.x + 4 + h * (c.w / 2)}" y="${ty}" width="${c.w / 2 - 8}" height="${tb}" rx="2" fill="${k === "dc" && h === 0 ? "var(--amb)" : "var(--line)"}"/>`; }
+  else { for (let h = 0; h < 2; h++) s += `<rect x="${c.x + 3}" y="${c.y + 4 + h * (c.h / 2)}" width="${tb}" height="${c.h / 2 - 8}" rx="2" fill="var(--line)"/>`; }
+  s += `<line x1="${c.x + c.w / 2}" y1="${c.y + 4}" x2="${c.x + c.w / 2}" y2="${c.y + c.h - 4}" stroke="var(--line)" stroke-dasharray="3 3"/></g>`;
+  return s;
+}
+function buildMap() {
+  let s = `<rect x="6" y="6" width="988" height="628" rx="10" fill="var(--asph)"/>`;
+  s += `<rect x="14" y="14" width="316" height="612" rx="8" fill="var(--park)"/>`;
+  for (let r = 0; r < 7; r++) for (let c = 0; c < 2; c++) s += `<rect x="${40 + c * 150}" y="${60 + r * 80}" width="100" height="44" rx="6" fill="none" stroke="var(--line)" stroke-width="1.5"/>`;
+  s += `<text x="172" y="40" text-anchor="middle" class="lbl">Parqueadero · otro cuadrante</text>`;
+  s += `<line x1="338" y1="90" x2="338" y2="556" stroke="var(--mut)" stroke-dasharray="2 6" stroke-width="2"/><text x="344" y="${330}" class="lbl" transform="rotate(-90 344 330)" text-anchor="middle" dy="-8">lado abierto, sin carpas</text>`;
+  s += `<path d="M300 22 L338 22 L338 60" fill="none" stroke="var(--amb2)" stroke-width="3"/><text x="292" y="78" text-anchor="end" class="lbl" style="font-weight:700;fill:var(--amb2)">Entrada (barra)</text>`;
+  [TOP, RIGHT, BOT, MID].forEach(L => L.forEach((c, i) => s += tentSVG(c, L === TOP && i === 1 ? "dc" : "")));
+  s += `<text x="${TOP[0].x + 45}" y="${TOP[0].y + 26}" text-anchor="middle">Carpa 1</text><text x="${TOP[1].x + 68}" y="${TOP[1].y + 26}" text-anchor="middle">2</text>`;
+  s += `<text x="${TOP[1].x + 2}" y="${TOP[1].y - 4}" style="font-weight:700;fill:var(--amb2)">Di Capra</text>`;
+  s += `<g id="cool"><rect id="n1" x="${TOP[1].x + 5}" y="${TOP[1].y + 32}" width="17" height="11" rx="2"/><rect id="n2" x="${TOP[1].x + 24}" y="${TOP[1].y + 32}" width="17" height="11" rx="2"/></g>`;
+  s += `<g id="cheese"></g><g id="rain"></g><g id="dots"></g>`;
+  s += `<text x="${(MID[0].x + MID[4].x + 88) / 2}" y="${MID[0].y + 74}" text-anchor="middle" class="lbl">fila central</text>`;
+  $("map").innerHTML = s;
+}
+const tempCol = T => T == null ? "var(--line)" : T <= base.Tli - 2 ? "#3c78a8" : T <= base.Tli ? "#7aa7c7" : T <= base.Tli + 3 ? "#e39b2d" : "#c2463d";
+// réplica animada
+let tNow = 0, playing = false, lastTs = 0, P = new Map(), applied = -9999;
+const zone = () => { const z = Math.random() < 0.5 ? [360, 104, 900, 280] : [360, 366, 900, 548]; return [z[0] + Math.random() * (z[2] - z[0]), z[1] + Math.random() * (z[3] - z[1])]; };
+function resetReplay() { P.forEach(p => p.el.remove()); P.clear(); applied = rep0 ? rep0.tS - 1 : -1; }
+function dot(id) { const el = document.createElementNS(NS, "circle"); el.setAttribute("r", 5); $("dots").appendChild(el); const p = { el, x: 330, y: 28, tx: 0, ty: 0, st: "in", nuevo: false, fl: 0 }; [p.tx, p.ty] = zone(); P.set(id, p); return p; }
+function applyMin(m, jump) {
+  (m.ev || []).forEach(e => {
+    const id = e[1]; let p = P.get(id);
+    if (e[0] === "lle") { p = dot(id); if (jump) { p.x = p.tx; p.y = p.ty; } }
+    else if (!p) return;
+    else if (e[0] === "sal") { p.st = "out"; p.tx = 330; p.ty = 28; if (jump) { p.el.remove(); P.delete(id); } }
+    else if (e[0] === "vis") { p.st = "q"; p.nuevo = e[2]; }
+    else if (e[0] === "ini") { p.st = "srv"; }
+    else if (e[0] === "aba") { p.st = "in"; [p.tx, p.ty] = zone(); }
+    else if (e[0] === "fin") { p.st = "in"; p.fl = e[2] && !jump ? 40 : 0; [p.tx, p.ty] = zone(); }
+  });
+  // posiciones de fila
+  let k = 0; P.forEach(p => { if (p.st === "srv") { p.tx = DC.x; p.ty = DC.y + 6; } });
+  P.forEach(p => { if (p.st === "q") { k++; p.tx = DC.x + (k % 2 ? 14 : -14) * 0; p.ty = DC.y + 8 + k * 13; } });
+  if (jump) P.forEach(p => { if (p.st !== "out") { p.x = p.tx; p.y = p.ty; } });
+}
+function seek(t) {
+  if (!rep0) return; const target = Math.round(t);
+  if (target < applied) resetReplay();
+  for (const m of rep0.min) { if (m.t <= applied) continue; if (m.t > target) break; applyMin(m, true); applied = m.t; }
+  tNow = target; paintLedger(); paintDots();
+}
+function paintDots() {
+  P.forEach((p, id) => {
+    const c = p.st === "q" || p.st === "srv" ? "var(--amb)" : p.fl > 0 ? "var(--grn)" : "var(--mut)";
+    p.el.setAttribute("cx", p.x.toFixed(1)); p.el.setAttribute("cy", p.y.toFixed(1)); p.el.setAttribute("fill", c);
+    p.el.setAttribute("opacity", p.st === "in" && p.fl <= 0 ? .55 : 1);
+    p.el.setAttribute("stroke", (p.st === "q" || p.st === "srv") && p.nuevo ? "var(--ink)" : "none"); p.el.setAttribute("stroke-width", 2);
+  });
+}
+function paintLedger() {
+  if (!rep0) return; const m = rep0.min.find(x => x.t === Math.max(tNow, rep0.tS)) || rep0.min[0];
+  $("hh").textContent = hm(m.t); $("tl").value = Math.max(0, m.t);
+  $("wx").textContent = m.t < 0 ? (m.t < -base.mon ? "en viaje desde Tenjo" : "montaje") : m.ll ? "lloviendo" : "seco"; $("wx").className = "chip" + (m.ll ? " rain" : "");
+  const c = [["En el mercado", m.N], ["Entraron", m.ent ?? 0], ["Visitas al puesto", m.vis ?? 0], ["Compras", m.comp ?? 0], ["En la fila", m.fila ?? 0], ["Se fueron por esperar", m.aba ?? 0], ["Ventas", fmt$(m.ventas ?? 0)], ["Atendiendo", m.srv ? "sí" : "no"]];
+  $("cnt").innerHTML = c.map(x => `<div><span>${x[0]}</span><b>${typeof x[1] === "number" ? f0(x[1]) : x[1]}</b></div>`).join("");
+  $("inv").innerHTML = items.map((it, i) => `<div class="row"><span>${it.c}</span><div class="bar"><i style="width:${it.lleva ? 100 * m.inv[i] / it.lleva : 0}%"></i></div><span class="n">${m.inv[i]}</span></div>`).join("");
+  const mesa = $("mesa").checked;
+  $("tmp").innerHTML = [["Nevera 1", m.T1, base.Tli], ["Nevera 2", m.T2, base.Tli], [mesa ? "Queso en mesa" : "Aire", mesa ? m.Tq : m.Ta, mesa ? base.Tlq : 99]].map(x => `<div class="${x[1] != null && x[1] > x[2] ? "hot" : ""}">${x[0]}<b>${x[1] == null ? "—" : f1(x[1]) + " °C"}</b></div>`).join("");
+  $("n1") && $("n1").setAttribute("fill", tempCol(m.T1)); $("n2") && $("n2").setAttribute("fill", tempCol(m.T2));
+  const ch = $("cheese"); if (ch) { const n = mesa && m.t >= 0 ? m.inv[0] : 0; let h = ""; for (let i = 0; i < Math.min(n, 10); i++) h += `<rect x="${TOP[1].x + 6 + i * 3.6}" y="${TOP[1].y + 46}" width="3" height="5" fill="#f2c94c"/>`; ch.innerHTML = h; }
+  const rn = $("rain"); if (rn) rn.innerHTML = m.ll ? Array.from({ length: 40 }, (_, i) => `<line x1="${350 + (i * 97) % 620}" y1="${90 + (i * 53) % 460}" x2="${346 + (i * 97) % 620}" y2="${100 + (i * 53) % 460}" stroke="var(--blue)" stroke-width="1.5" opacity=".5"/>`).join("") : "";
+  if (playing || !paintLedger.q) { paintLedger.q = 1; requestAnimationFrame(() => { paintLedger.q = 0; }); }
+}
+const RM = matchMedia("(prefers-reduced-motion: reduce)");
+function frame(ts) {
+  if (!playing) return; const dt = Math.max(0, Math.min(0.1, (ts - lastTs) / 1000 || 0)); lastTs = Math.max(ts, lastTs);
+  const t1 = tNow + dt * parseFloat($("spd").value), end = 420;
+  for (const m of rep0.min) { if (m.t <= applied) continue; if (m.t > t1) break; applyMin(m, RM.matches); applied = m.t; }
+  tNow = Math.min(t1, end);
+  P.forEach((p, id) => { const k = RM.matches ? 1 : Math.min(1, dt * 3.2); p.x += (p.tx - p.x) * k; p.y += (p.ty - p.y) * k; if (p.fl > 0) p.fl--;
+    if (p.st === "out" && Math.hypot(p.x - 330, p.y - 28) < 8) { p.el.remove(); P.delete(id); }
+    if (p.st === "in" && Math.hypot(p.x - p.tx, p.y - p.ty) < 2 && Math.random() < 0.01) [p.tx, p.ty] = zone(); });
+  if (Math.floor(tNow) !== paintLedger.last) { paintLedger.last = Math.floor(tNow); const keep = tNow; tNow = Math.floor(keep); paintLedger(); tNow = keep; if (Math.floor(tNow) % 5 === 0) drawCharts(); }
+  paintDots();
+  if (tNow >= end) { playing = false; $("pp").textContent = "Reproducir"; return; }
+  requestAnimationFrame(frame);
+}
+$("pp").onclick = () => { if (!rep0) return; if (tNow >= 420) seek(rep0.tS); playing = !playing; $("pp").textContent = playing ? "Pausa" : "Reproducir"; if (playing) { lastTs = performance.now(); requestAnimationFrame(frame); } };
+$("tl").oninput = e => { playing = false; $("pp").textContent = "Reproducir"; seek(+e.target.value); drawCharts(); };
+
+// ---------- parámetros ----------
+function renderParams() {
+  $("lP").innerHTML = Object.keys(PROV).map(p => pill(p)).join(" ");
+  $("pg").innerHTML = Object.keys(GROUPS).map(g => `<div class="card"><h3>${GROUPS[g]}</h3><div class="scroll"><table><thead><tr><th>Parámetro</th><th>Valor</th><th>Rango</th><th>Origen</th></tr></thead><tbody>` +
+    PARAMS0.filter(d => d.g === g).map(d => `<tr><td>${d.l}</td><td style="white-space:nowrap"><input type="number" data-p="${d.id}" value="${base[d.id]}" step="${d.s}" aria-label="${d.l}"> ${d.u}</td><td class="r">${d.r ? d.r.join("–") : "—"}</td><td>${pill(d.p)}</td></tr>`).join("") +
+    `</tbody></table></div>${g === "med" ? '<div class="derived" id="der"></div>' : ""}</div>`).join("");
+  $("tP").innerHTML = `<thead><tr><th>Producto</th><th>Lleva</th><th>Precio</th><th>Masa</th><th>Envase</th><th>Nevera</th></tr></thead><tbody>` + items.map((it, i) => `<tr><td>${it.n}</td>` +
+    ["lleva", "precio", "m", "env"].map(f => `<td><input type="number" data-i="${i}" data-f="${f}" value="${it[f]}" step="${f === "precio" ? 500 : f === "lleva" ? 1 : 0.01}" min="0" aria-label="${it.n} ${f}"></td>`).join("") +
+    `<td>${it.id === "semi" ? "mesa o 2" : `<select data-i="${i}" data-f="nev" aria-label="${it.n} nevera"><option value="1"${it.nev === 1 ? " selected" : ""}>1</option><option value="2"${it.nev === 2 ? " selected" : ""}>2</option></select>`}</td></tr>`).join("") + `</tbody>`;
+  derived();
+}
+function derived() { const c = calibrar(base.N0, base.A1, base.S1, base.Vo);
+  $("der").innerHTML = `<span>λ₀ = <b>${f1(c.l0)}</b> pers./h</span><span>β = <b>${c.b.toFixed(2)}</b> /h</span><span>μ = <b>${c.mu.toFixed(2)}</b> /h</span><span>θ = <b>${c.th.toFixed(3)}</b> visitas/pers·h</span>${ajuste ? `<span>θ ajustado (vendedora) = <b>${ajuste.thx.toFixed(3)}</b></span>` : ""} ${pill("cal")}`; }
+$("pg").addEventListener("input", e => { const id = e.target.dataset.p; if (!id) return; const v = parseFloat(e.target.value); if (isFinite(v)) { base[id] = v; derived(); save(); } });
+$("tP").addEventListener("input", e => { const i = e.target.dataset.i, f = e.target.dataset.f; if (i == null) return; const v = parseFloat(e.target.value); if (isFinite(v)) { items[i][f] = f === "lleva" || f === "nev" ? Math.round(v) : v; save(); } });
+$("prs").onclick = () => { defaults(); ajuste = null; save(); renderParams(); renderV(); };
+$("pgo").onclick = () => { location.hash = "#simulacion"; run(); };
+
+// ---------- modo vendedora ----------
+let vdat = items.map(it => ({ lleva: it.lleva, sobra: Math.round(it.lleva * 0.3) }));
+try { const s = JSON.parse(localStorage.getItem(KEY + "-v") || "null"); if (s && s.length === items.length) vdat = s; } catch (e) {}
+function renderV() {
+  $("tV").innerHTML = `<thead><tr><th>Producto</th><th>¿Cuántos lleva?</th><th>¿Cuántos le sobran?</th></tr></thead><tbody>` + items.map((it, i) => `<tr><td>${it.n}</td><td><input type="number" min="0" step="1" data-v="${i}" data-f="lleva" value="${vdat[i].lleva}" aria-label="${it.n} lleva"></td><td><input type="number" min="0" step="1" data-v="${i}" data-f="sobra" value="${vdat[i].sobra}" aria-label="${it.n} sobra"></td></tr>`).join("") + `</tbody>`;
+  $("vst").textContent = ajuste ? "Ajuste activo: las visitas y la preferencia por producto vienen de su experiencia." : "Sin ajuste: el modelo usa solo las mediciones de campo.";
+}
+$("tV").addEventListener("input", e => { const i = e.target.dataset.v; if (i == null) return; vdat[i][e.target.dataset.f] = Math.max(0, parseInt(e.target.value) || 0); try { localStorage.setItem(KEY + "-v", JSON.stringify(vdat)); } catch (x) {} });
+$("vrs").onclick = () => { ajuste = null; save(); renderV(); $("vsay").innerHTML = "<p>Ajuste quitado. El simulador vuelve a usar solo las mediciones de campo.</p>"; };
+$("vgo").onclick = async () => {
+  const bad = vdat.some(d => d.sobra > d.lleva); if (bad) { $("vst").textContent = "Revise: en algún producto le sobra más de lo que lleva."; return; }
+  const meta = vdat.reduce((s, d) => s + d.lleva - d.sobra, 0); if (meta <= 0) { $("vst").textContent = "Con esos datos no vende nada; revise la tabla."; return; }
+  vdat.forEach((d, i) => items[i].lleva = d.lleva); base.ice = parseFloat($("vice").value) || 0; $("suelo").checked = $("vsue").checked;
+  const w = vdat.map(d => Math.max(0.2, d.lleva - d.sobra)); const cal = calibrar(base.N0, base.A1, base.S1, base.Vo);
+  let thx = cal.th; $("vst").textContent = "Ajustando…";
+  for (let it = 0; it < 4; it++) {
+    let tot = 0; const n = 300;
+    for (let k = 0; k < n; k++) { const rng = rngOf(97 + k * 31 + it * 100003); const Pp = sortear(rng, base, false); tot += jornada(rng, Pp, itemsRun(), { esc: "tip", suelo: $("suelo").checked, mesa: $("mesa").checked, w, thx }).r.unid / n; }
+    thx *= Math.min(4, Math.max(0.25, meta / Math.max(tot, 0.1))); await new Promise(r => setTimeout(r, 0));
+  }
+  ajuste = { w, thx }; save(); renderParams(); renderV();
+  res = await simular({ esc: $("vesc").value, suelo: $("vsue").checked }); afterRun();
+  const K = res.K, ab = band(K.abandonos), sb = band(K.sobraT), ve = band(K.ventas);
+  const dia = { tip: "un sábado normal", obs: "un sábado soleado y seco", llu: "un sábado con lluvia desde las 10:00" }[$("vesc").value];
+  $("vsay").innerHTML = `<p>En ${dia} vendería en promedio <b>${fmt$(ve.m)}</b>; 9 de cada 10 días, entre ${fmt$(ve.lo)} y ${fmt$(ve.hi)}.</p>
+    <p>Le sobrarían unas <b>${f1(sb.m)} unidades</b> de ${items.reduce((s, it) => s + it.lleva, 0)}. Usted calcula que le sobran ${vdat.reduce((s, d) => s + d.sobra, 0)}.</p>
+    <p>Atendería a unas <b>${f1(mean(K.atendidos))} personas</b>, de las que compran ${f1(mean(K.compraron))}. Por esperar se irían ${f1(ab.m)} en promedio.</p>
+    <p>Las neveras pasarían unos <b>${f0(mean(res.s1))} y ${f0(mean(res.s2))} minutos</b> por encima de ${base.Tli} °C, y tendría que agacharse unas ${f0(mean(K.flex))} veces para abrirlas.</p>
+    <div class="scroll"><table style="font-size:15px"><thead><tr><th>Producto</th><th class="r">Usted: le sobran</th><th class="r">Modelo</th></tr></thead><tbody>${items.map((it, i) => `<tr><td>${it.n}</td><td class="r">${vdat[i].sobra}</td><td class="r">${f1(res.sobra[i])}</td></tr>`).join("")}</tbody></table></div>
+    <p class="note">Lo que le sobra se usó para ajustar el modelo, así que en un sábado normal debe parecerse. La utilidad está en cambiar algo (llevar más, lluvia, hielo) y ver la diferencia.</p>`;
+  $("vst").textContent = "Ajuste activo. También puede ver el detalle en la pestaña Simulación.";
+};
+
+// ---------- ejecutar ----------
+function afterRun() { renderK(); resetReplay(); seek(rep0.tS); drawCharts(); $("aviso").textContent = ajuste ? "Ajustado a la experiencia de la vendedora (visitas y preferencia por producto). Las mediciones de campo siguen calibrando el flujo del mercado." : "Modelo calibrado con una sola jornada observada (5 dic. 2026) y tres entrevistas. Incluye todos los componentes del sistema; sus valores son indicativos hasta que más mediciones permitan calibrarlo mejor."; }
+let busy = false;
+async function run() { if (busy) return; busy = true; $("go").disabled = true; playing = false; $("pp").textContent = "Reproducir"; save();
+  try { res = await simular(); afterRun(); } finally { busy = false; $("go").disabled = false; } }
+$("run").addEventListener("submit", e => { e.preventDefault(); run(); });
+function drawAll() { drawCharts(); }
+
+buildMap(); renderParams(); renderV(); watchCharts(); route(); run();
+}
+</script>
+</body>
+</html>
